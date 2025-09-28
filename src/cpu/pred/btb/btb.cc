@@ -316,6 +316,15 @@ AheadBTB::putPCHistory(Addr startAddr,
     
     // Update metadata for later stages
     updatePredictionMeta(processed_entries, stagePreds);
+
+    // After producing this cycle's prediction, enqueue next cycle's tag-compare PC
+    // Prefer uBTB if it hit (stage 0 has uBTB entries); otherwise use ABTB's own prediction
+    Addr next_tag_pc = stagePreds[0].getTarget(predictWidth);
+    tagComparePCs.push(next_tag_pc);
+    while (tagComparePCs.size() > aheadPipelinedStages) {
+        tagComparePCs.pop();
+    }
+    DPRINTF(AheadPipeline, "AheadBTB: enqueue next tag pc %#lx, queue size %ld\n", next_tag_pc, tagComparePCs.size());
 }
 
 std::shared_ptr<void>
@@ -333,6 +342,10 @@ AheadBTB::recoverHist(const boost::dynamic_bitset<> &history, const FetchStream 
     // clear ahead pipeline first
     while (!aheadReadBtbEntries.empty()) {
         aheadReadBtbEntries.pop();
+    }
+    // clear tag-compare pc queue as well
+    while (!tagComparePCs.empty()) {
+        tagComparePCs.pop();
     }
 }
 
@@ -357,13 +370,14 @@ AheadBTB::lookupSingleBlock(Addr block_pc)
     DPRINTF(AheadPipeline, "AheadBTB: pushing set for ahead-pipelined stages, idx %ld\n", btb_idx);
     aheadReadBtbEntries.push(std::make_tuple(block_pc, btb_idx, btb_set));
 
-    Addr current_tag = getTag(block_pc);
+    Addr current_tag = 0;
     Addr current_pc = 0;
     Addr current_idx = 0;
     BTBSet current_set;
     // AheadBTB always uses ahead-pipelined logic (aheadPipelinedStages > 0)
     // only if the ahead-pipeline is filled can we use the entry
-    if (aheadReadBtbEntries.size() >= aheadPipelinedStages+1) {
+    if (aheadReadBtbEntries.size() >= aheadPipelinedStages+1 &&
+        tagComparePCs.size() >= aheadPipelinedStages) {
         // +1 because we pushed a new set in this cycle before
         // in case there are push without corresponding pop
         assert(aheadReadBtbEntries.size() == aheadPipelinedStages+1);
@@ -375,9 +389,20 @@ AheadBTB::lookupSingleBlock(Addr block_pc)
             printTickedBTBEntry(entry);
         }
         aheadReadBtbEntries.pop();
+
+        // prepare tag from previous-cycle s1 predicted PC
+        while (tagComparePCs.size() > aheadPipelinedStages) {
+            tagComparePCs.pop();
+        }
+        Addr tag_pc = tagComparePCs.front();
+        tagComparePCs.pop();
+        current_tag = getTag(tag_pc);
+        DPRINTF(AheadPipeline, "AheadBTB: tag compare pc %#lx (from prev s1), tag %#lx\n", tag_pc, current_tag);
     } else {
-        DPRINTF(AheadPipeline, "AheadBTB: ahead-pipeline not filled, only have %ld sets read,"
-            " skipping tag compare, assigning miss\n", aheadReadBtbEntries.size());
+        DPRINTF(AheadPipeline,
+            "AheadBTB: pipeline not filled (sets=%ld, tagPCs=%ld), assigning miss\n",
+            aheadReadBtbEntries.size(), tagComparePCs.size());
+        return res;
     }
     DPRINTF(BTB, "BTB: Doing tag comparison for index 0x%lx tag %#lx\n",
         current_idx, current_tag);
@@ -385,7 +410,7 @@ AheadBTB::lookupSingleBlock(Addr block_pc)
         if (way.valid && way.tag == current_tag) {
             res.push_back(way);
             way.tick = curTick();  // Update timestamp for MRU
-            std::make_heap(mruList[btb_idx].begin(), mruList[btb_idx].end(), older());
+            std::make_heap(mruList[current_idx].begin(), mruList[current_idx].end(), older());
         }
     }
     return res;

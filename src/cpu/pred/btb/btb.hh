@@ -376,6 +376,8 @@ class AheadBTB : public TimedBaseBTBPredictor
     std::vector<BTBHeap> mruList;
 
     std::queue<std::tuple<Addr, Addr, BTBSet>> aheadReadBtbEntries;
+    // queue of PCs used for tag compare (comes from previous cycle's s1 prediction)
+    std::queue<Addr> tagComparePCs;
 
     /** BTB configuration parameters */
     unsigned numEntries;    // Total number of entries
