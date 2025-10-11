@@ -217,13 +217,13 @@ class BTBTAGE : public TimedBaseBTBPredictor
     std::vector<unsigned> histLengths;
 
     // Folded history for tag calculation
-    std::vector<FoldedHist> tagFoldedHist;
+    std::vector<PathFoldedHist> tagFoldedHist;
 
     // Folded history for alternative tag calculation
-    std::vector<FoldedHist> altTagFoldedHist;
+    std::vector<PathFoldedHist> altTagFoldedHist;
 
     // Folded history for index calculation
-    std::vector<FoldedHist> indexFoldedHist;
+    std::vector<PathFoldedHist> indexFoldedHist;
 
     // Linear feedback shift register for allocation
     LFSR64 allocLFSR;
@@ -351,24 +351,34 @@ public:
 public:
 
 
-    // Metadata for TAGE predictions
-    typedef struct TageMeta {
+    // Metadata for TAGE prediction
+    typedef struct TageMeta
+    {
         std::unordered_map<Addr, TagePrediction> preds;
         std::vector<bitset> usefulMask;  // Vector of usefulMasks for different ways
-        unsigned hitWay;      // hit way index
-        bool hitFound;        // whether a hit was found
-        std::vector<FoldedHist> tagFoldedHist;
-        std::vector<FoldedHist> altTagFoldedHist;
-        std::vector<FoldedHist> indexFoldedHist;
-        bitset history;     // for viewing
-        TageMeta(std::unordered_map<Addr, TagePrediction> preds, std::vector<bitset> usefulMask,
-                unsigned hitWay, bool hitFound, std::vector<FoldedHist> tagFoldedHist,
-                std::vector<FoldedHist> altTagFoldedHist, std::vector<FoldedHist> indexFoldedHist, bitset &history) :
-            preds(preds), usefulMask(usefulMask), hitWay(hitWay), hitFound(hitFound),
-            tagFoldedHist(tagFoldedHist), altTagFoldedHist(altTagFoldedHist),
-            indexFoldedHist(indexFoldedHist), history(history) {}
+        unsigned hitWay;                 // hit way index
+        bool hitFound;                   // whether a hit was found
+        std::vector<PathFoldedHist> tagFoldedHist;
+        std::vector<PathFoldedHist> altTagFoldedHist;
+        std::vector<PathFoldedHist> indexFoldedHist;
+        bitset history;  // for viewing
+        TageMeta(std::unordered_map<Addr, TagePrediction> preds, std::vector<bitset> usefulMask, unsigned hitWay,
+                 bool hitFound, std::vector<PathFoldedHist> tagFoldedHist,
+                 std::vector<PathFoldedHist> altTagFoldedHist, std::vector<PathFoldedHist> indexFoldedHist,
+                 bitset &history)
+            : preds(preds),
+              usefulMask(usefulMask),
+              hitWay(hitWay),
+              hitFound(hitFound),
+              tagFoldedHist(tagFoldedHist),
+              altTagFoldedHist(altTagFoldedHist),
+              indexFoldedHist(indexFoldedHist),
+              history(history)
+        {
+        }
         TageMeta() : hitWay(0), hitFound(false) {}
-        TageMeta(const TageMeta &other) {
+        TageMeta(const TageMeta &other)
+        {
             preds = other.preds;
             usefulMask = other.usefulMask;
             hitWay = other.hitWay;
