@@ -334,6 +334,12 @@ IssueQue::checkScoreboard(const DynInstPtr& inst)
 }
 
 void
+IssueQue::iqPopInst(const DynInstPtr& inst)
+{
+    POPINST(inst);
+}
+
+void
 IssueQue::addToFu(const DynInstPtr& inst)
 {
     if (inst->isIssued()) [[unlikely]] {
@@ -838,6 +844,10 @@ Scheduler::Scheduler(const SchedulerParams& params)
             }
         }
 
+        if (issueQues[i]->getName().substr(0, 2).compare("ld") == 0) {
+            ldIqs.push_back(issueQues[i]);
+        }
+
         // read port check
         for (auto& rfTypePortId : issueQues[i]->intRdRfTPI) {
             for (auto& typePortId : rfTypePortId) {
@@ -1073,6 +1083,30 @@ Scheduler::getInstByDstReg(RegIndex flatIdx)
     for (auto iq : issueQues) {
         for (auto& inst : iq->instList) {
             if (inst->numDestRegs() > 0 && inst->renamedDestIdx(0)->flatIndex() == flatIdx) {
+                return inst;
+            }
+        }
+    }
+    return nullptr;
+}
+
+bool
+Scheduler::isWokenUpBy(const DynInstPtr& consumer, const DynInstPtr& producer)
+{
+    return (consumer->isLoad() && producer->isLoad() &&
+           (consumer->renamedSrcIdx(0)->flatIndex() == producer->renamedDestIdx(0)->flatIndex()));
+}
+
+DynInstPtr
+Scheduler::getPossiblePointerLoad(const DynInstPtr& producer)
+{
+    for (auto iq : ldIqs) {
+        for (int i = 0; i < iq->toFu->size; i++) {
+            DynInstPtr inst = iq->toFu->insts[i];
+            if (inst && !inst->isSquashed() && isWokenUpBy(inst, producer)) {
+                iq->toFu->insts[i] = nullptr;
+                inst->setIssued();
+                iq->iqPopInst(inst);
                 return inst;
             }
         }

@@ -589,6 +589,9 @@ class LSQUnit
     Fault loadDoRecvData(const DynInstPtr &inst);
     Fault loadDoWriteback(const DynInstPtr &inst);
 
+    /** Try to execute pointer chasing load in fast path */
+    void tryPointerChasing();
+
     /** Process instructions in each store pipeline stages. */
     void executeStorePipeSx();
 
@@ -705,7 +708,7 @@ class LSQUnit
     /** Points to the last position of continuously completed instructions from the beginning in storeQueue */
     size_t storeCompletedIdx;
 
-    const static int MaxPipeWidth = 4;
+    const static int MaxPipeWidth = 3;
 
     /** Struct that defines the information passed through Load Pipeline. */
     struct LoadPipeStruct
@@ -893,6 +896,8 @@ class LSQUnit
         statistics::Scalar forwardSTDNotReady;
         statistics::Scalar STAReadyFirst;
         statistics::Scalar STDReadyFirst;
+
+        statistics::Scalar pointerChasingFastPath;
 
         statistics::Scalar nonUnitStrideCross16Byte;
         statistics::Scalar unitStrideCross16Byte;

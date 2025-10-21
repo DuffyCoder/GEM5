@@ -758,6 +758,7 @@ LSQUnit::LSQUnitStats::LSQUnitStats(statistics::Group *parent)
       ADD_STAT(forwardSTDNotReady, "Number of load forward but store data not ready"),
       ADD_STAT(STAReadyFirst, "Number of store addr ready first"),
       ADD_STAT(STDReadyFirst, "Number of store data ready first"),
+      ADD_STAT(pointerChasingFastPath, "Number of fast path executed pointer chasing load"),
       ADD_STAT(nonUnitStrideCross16Byte, "Number of vector non unitStride cross 16-byte boundary"),
       ADD_STAT(unitStrideCross16Byte, "Number of vector unitStride cross 16-byte boundary"),
       ADD_STAT(unitStrideAligned, "Number of vector unitStride 16-byte aligned"),
@@ -1443,6 +1444,31 @@ LSQUnit::loadDoWriteback(const DynInstPtr &inst)
 }
 
 void
+LSQUnit::tryPointerChasing()
+{
+    auto& loadWriteBackStage = loadPipeSx[loadPipeStages - 1];
+    auto& loadFirstStage = loadPipeSx[0];
+    for (int i = 0; i < loadWriteBackStage->size; i++) {
+        auto& inst = loadWriteBackStage->insts[i];
+        if (inst && !inst->isSquashed()) {
+            for (int j = 0; j < (MaxPipeWidth - loadFirstStage->size); j++) {
+                auto possiblePointerLoad = iewStage->getScheduler()->getPossiblePointerLoad(inst);
+                if (possiblePointerLoad) {
+                    DPRINTF(LoadPipeline, "Found possible pointer load [sn:%lu], producer: [sn:%lu]\n",
+                            possiblePointerLoad->seqNum, inst->seqNum);
+                    issueToLoadPipe(possiblePointerLoad);
+                    // execute this load in load s0 (loadDoTranslate)
+                    loadDoTranslate(possiblePointerLoad);
+                    stats.pointerChasingFastPath++;
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+void
 LSQUnit::executeLoadPipeSx()
 {
     // TODO: execute operations in each load pipelines
@@ -1539,6 +1565,7 @@ LSQUnit::executeLoadPipeSx()
             }
         }
     }
+    tryPointerChasing();
 }
 
 Fault
